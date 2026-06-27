@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_json_editor/flutter_json_editor.dart';
+
+void main() {
+  group('formatJson / minifyJson / tryParseJson', () {
+    test('格式化為兩格縮排', () {
+      expect(
+        formatJson('{"a":1,"b":[1,2]}'),
+        '{\n  "a": 1,\n  "b": [\n    1,\n    2\n  ]\n}',
+      );
+    });
+
+    test('壓縮去除空白', () {
+      expect(
+        minifyJson('{ "a" : 1 , "b" : [ 1 , 2 ] }'),
+        '{"a":1,"b":[1,2]}',
+      );
+    });
+
+    test('無效 JSON 拋 FormatException', () {
+      expect(() => formatJson('{'), throwsFormatException);
+      expect(() => minifyJson('['), throwsFormatException);
+    });
+
+    test('tryParseJson', () {
+      expect(tryParseJson('{"a":1}'), {'a': 1});
+      expect(tryParseJson('{'), isNull);
+    });
+  });
+
+  group('tokenizeJson', () {
+    test('片段拼接後等於原文', () {
+      const text = '{"key":"value","n":1,"b":true,"z":null}';
+      final spans = tokenizeJson(text);
+      expect(spans.map((s) => s.text).join(), text);
+    });
+
+    test('鍵名與字串值不同色', () {
+      final spans = tokenizeJson('{"k":"v"}');
+      final keyColor = spans.firstWhere((s) => s.text == '"k"').color;
+      final valueColor = spans.firstWhere((s) => s.text == '"v"').color;
+      expect(keyColor, JsonHighlightColors.key);
+      expect(valueColor, JsonHighlightColors.string);
+    });
+
+    test('數字與字面量', () {
+      final spans = tokenizeJson('{"n":12.5,"b":true}');
+      expect(
+        spans.firstWhere((s) => s.text == '12.5').color,
+        JsonHighlightColors.number,
+      );
+      expect(
+        spans.firstWhere((s) => s.text == 'true').color,
+        JsonHighlightColors.literal,
+      );
+    });
+  });
+
+  group('JsonEditorLocalizations.fromLocale', () {
+    test('zh 依地區解析繁簡', () {
+      expect(
+        JsonEditorLocalizations.fromLocale(const Locale('zh', 'TW')).languageCode,
+        'zh_TW',
+      );
+      expect(
+        JsonEditorLocalizations.fromLocale(const Locale('zh', 'CN')).languageCode,
+        'zh_CN',
+      );
+    });
+
+    test('其他語言回退英文', () {
+      expect(
+        JsonEditorLocalizations.fromLocale(const Locale('en')).languageCode,
+        'en',
+      );
+      expect(JsonEditorLocalizations.fromLocale(null).languageCode, 'en');
+    });
+  });
+
+  group('內建本地化字串', () {
+    test('簡中', () {
+      const l10n = JsonEditorLocalizationsZhCn();
+      expect(l10n.editorTitle, 'JSON 编辑器');
+      expect(l10n.modeTree, '树形');
+      expect(l10n.format, '格式化');
+    });
+
+    test('繁中', () {
+      const l10n = JsonEditorLocalizationsZhTw();
+      expect(l10n.editorTitle, 'JSON 編輯器');
+      expect(l10n.typeObject, '物件');
+    });
+
+    test('英文', () {
+      const l10n = JsonEditorLocalizationsEn();
+      expect(l10n.editorTitle, 'JSON editor');
+      expect(l10n.valid, 'Valid JSON');
+    });
+  });
+}
