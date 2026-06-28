@@ -36,23 +36,35 @@ void main() {
       expect(spans.map((s) => s.text).join(), text);
     });
 
-    test('鍵名與字串值不同色', () {
+    test('鍵名與字串值不同類', () {
       final spans = tokenizeJson('{"k":"v"}');
-      final keyColor = spans.firstWhere((s) => s.text == '"k"').color;
-      final valueColor = spans.firstWhere((s) => s.text == '"v"').color;
-      expect(keyColor, JsonHighlightColors.key);
-      expect(valueColor, JsonHighlightColors.string);
+      expect(spans.firstWhere((s) => s.text == '"k"').kind, JsonTokenKind.key);
+      expect(
+        spans.firstWhere((s) => s.text == '"v"').kind,
+        JsonTokenKind.string,
+      );
     });
 
     test('數字與字面量', () {
       final spans = tokenizeJson('{"n":12.5,"b":true}');
       expect(
-        spans.firstWhere((s) => s.text == '12.5').color,
-        JsonHighlightColors.number,
+        spans.firstWhere((s) => s.text == '12.5').kind,
+        JsonTokenKind.number,
       );
       expect(
-        spans.firstWhere((s) => s.text == 'true').color,
-        JsonHighlightColors.literal,
+        spans.firstWhere((s) => s.text == 'true').kind,
+        JsonTokenKind.literal,
+      );
+    });
+
+    test('明暗主題配色不同', () {
+      expect(
+        JsonHighlightColors.light.key,
+        isNot(JsonHighlightColors.dark.key),
+      );
+      expect(
+        JsonHighlightColors.light.string,
+        isNot(JsonHighlightColors.dark.string),
       );
     });
   });

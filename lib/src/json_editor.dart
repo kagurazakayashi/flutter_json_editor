@@ -77,6 +77,7 @@ class _JsonEditorState extends State<JsonEditor> {
     // 載入時自動格式化（僅當初始字串為有效 JSON）。
     _textCtrl = JsonHighlightingController(
       text: parsed == null ? widget.initial : formatJson(widget.initial),
+      colors: JsonHighlightColors.dark,
     );
   }
 
@@ -194,6 +195,9 @@ class _JsonEditorState extends State<JsonEditor> {
   Widget _buildTextMode(JsonEditorLocalizations l10n) {
     final err = _textError;
     final ok = err == null;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final okColor = dark ? Colors.green.shade300 : Colors.green.shade700;
+    final errColor = dark ? Colors.red.shade300 : Colors.red.shade700;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -208,7 +212,7 @@ class _JsonEditorState extends State<JsonEditor> {
             Icon(
               ok ? Icons.check_circle : Icons.error,
               size: 16,
-              color: ok ? Colors.green.shade700 : Colors.red.shade700,
+              color: ok ? okColor : errColor,
             ),
             const SizedBox(width: 4),
             Flexible(
@@ -217,7 +221,7 @@ class _JsonEditorState extends State<JsonEditor> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,
-                  color: ok ? Colors.green.shade700 : Colors.red.shade700,
+                  color: ok ? okColor : errColor,
                 ),
               ),
             ),
@@ -230,8 +234,15 @@ class _JsonEditorState extends State<JsonEditor> {
             maxLines: null,
             expands: true,
             textAlignVertical: TextAlignVertical.top,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            cursorColor: const Color(0xFFE0E0E0),
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 13,
+              color: Color(0xFFE0E0E0),
+            ),
             decoration: const InputDecoration(
+              filled: true,
+              fillColor: Color(0xFF1E1E1E),
               border: OutlineInputBorder(),
               contentPadding: EdgeInsets.all(8),
             ),

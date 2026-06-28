@@ -2,6 +2,14 @@ import 'package:flutter/material.dart';
 
 import 'json_editor_localizations.dart';
 
+/// 可讀的文字顏色：依主題明暗回傳高對比的黑／白（不依賴主題的預設文字色，
+/// 以避免宿主主題把預設文字設成白色而與淺色背景混淆）。
+Color _readableTextColor(BuildContext context) {
+  return Theme.of(context).brightness == Brightness.dark
+      ? const Color(0xDEFFFFFF) // 白 87%
+      : const Color(0xDD000000); // 黑 87%
+}
+
 /// JSON 樹形編輯器：以可展開的樹狀結構視覺化編輯 JSON。
 ///
 /// 物件／陣列可展開、新增、刪除子項；任何節點都可切換型別；
@@ -42,14 +50,17 @@ class _JsonTreeEditorState extends State<JsonTreeEditor> {
   @override
   Widget build(BuildContext context) {
     final l10n = widget.localizations ?? JsonEditorLocalizations.of(context);
-    return _node(
-      _root,
-      r'$',
-      (v) {
-        setState(() => _root = v);
-        widget.onChanged(_root);
-      },
-      l10n,
+    return DefaultTextStyle(
+      style: TextStyle(color: _readableTextColor(context)),
+      child: _node(
+        _root,
+        r'$',
+        (v) {
+          setState(() => _root = v);
+          widget.onChanged(_root);
+        },
+        l10n,
+      ),
     );
   }
 
@@ -309,7 +320,6 @@ class _JsonTreeEditorState extends State<JsonTreeEditor> {
       child: Icon(
         expanded ? Icons.expand_more : Icons.chevron_right,
         size: 20,
-        color: const Color(0xFF9EAC9E),
       ),
     );
   }
@@ -320,14 +330,21 @@ class _JsonTreeEditorState extends State<JsonTreeEditor> {
     JsonEditorLocalizations l10n,
   ) {
     final current = _typeOf(value);
+    final textColor = _readableTextColor(context);
     return DropdownButton<String>(
       value: current,
       isDense: true,
       underline: const SizedBox.shrink(),
-      style: const TextStyle(fontSize: 12),
+      style: TextStyle(fontSize: 12, color: textColor),
       items: [
         for (final t in const ['object', 'array', 'string', 'number', 'boolean', 'null'])
-          DropdownMenuItem(value: t, child: Text(_typeLabel(t, l10n))),
+          DropdownMenuItem(
+            value: t,
+            child: Text(
+              _typeLabel(t, l10n),
+              style: TextStyle(color: textColor),
+            ),
+          ),
       ],
       onChanged: (t) {
         if (t != null && t != current) replace(_defaultForType(t));
@@ -335,8 +352,8 @@ class _JsonTreeEditorState extends State<JsonTreeEditor> {
     );
   }
 
-  static TextStyle get _countStyle =>
-      const TextStyle(fontSize: 12, color: Color(0xFF9EAC9E));
+  /// 次要文字樣式（不指定顏色，依主題自動取色）。
+  static const TextStyle _countStyle = TextStyle(fontSize: 12);
 
   static InputDecoration _keyDecoration(String label) => InputDecoration(
         isDense: true,
@@ -430,10 +447,13 @@ class _EditableTextFieldState extends State<_EditableTextField> {
 
   @override
   Widget build(BuildContext context) {
+    final textColor = _readableTextColor(context);
     return TextField(
       controller: _ctrl,
       keyboardType: widget.isNumber ? TextInputType.number : TextInputType.text,
-      decoration: widget.decoration ?? const InputDecoration(isDense: true),
+      style: TextStyle(color: textColor),
+      decoration: (widget.decoration ?? const InputDecoration(isDense: true))
+          .copyWith(labelStyle: TextStyle(color: textColor)),
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
     );
