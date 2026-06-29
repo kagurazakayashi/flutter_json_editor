@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_json_editor/flutter_json_editor.dart';
@@ -108,6 +110,36 @@ void main() {
       const l10n = JsonEditorLocalizationsEn();
       expect(l10n.editorTitle, 'JSON editor');
       expect(l10n.valid, 'Valid JSON');
+    });
+  });
+
+  group('JsonEditor 樹形模式', () {
+    testWidgets('深層巢狀 JSON 不產生橫向溢出', (WidgetTester tester) async {
+      // 建立深達 8 層的巢狀物件，重現樹形模式因縮排過深而橫向溢出的情境。
+      dynamic deep = 'leaf';
+      for (var i = 0; i < 8; i++) {
+        deep = <String, dynamic>{'k$i': deep};
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (BuildContext context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () =>
+                      showJsonEditor(context, initial: jsonEncode(deep)),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tree'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
   });
 }

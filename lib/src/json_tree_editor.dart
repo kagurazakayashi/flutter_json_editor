@@ -10,6 +10,13 @@ Color _readableTextColor(BuildContext context) {
       : const Color(0xDD000000); // 黑 87%
 }
 
+/// 引導豎線顏色：依主題明暗取低對比的半透明色，避免與背景混淆。
+Color _guideColor(BuildContext context) {
+  return Theme.of(context).brightness == Brightness.dark
+      ? const Color(0x3DFFFFFF) // 白 24%
+      : const Color(0x33000000); // 黑 20%
+}
+
 /// JSON 樹形編輯器：以可展開的樹狀結構視覺化編輯 JSON。
 ///
 /// 物件／陣列可展開、新增、刪除子項；任何節點都可切換型別；
@@ -64,6 +71,7 @@ class _JsonTreeEditorState extends State<JsonTreeEditor> {
     );
   }
 
+  /// 根節點：標題與子項一併渲染。
   Widget _node(
     dynamic value,
     String path,
@@ -79,6 +87,39 @@ class _JsonTreeEditorState extends State<JsonTreeEditor> {
     return _primitiveNode(value, path, replace, l10n);
   }
 
+  /// 節點標題列（不含子項）：純量回傳完整值顯示，容器僅回傳標題列。
+  Widget _nodeHeader(
+    dynamic value,
+    String path,
+    ValueChanged<dynamic> replace,
+    JsonEditorLocalizations l10n,
+  ) {
+    if (value is Map) {
+      return _mapHeader(value, replace, l10n);
+    }
+    if (value is List) {
+      return _listHeader(value, replace, l10n);
+    }
+    return _primitiveNode(value, path, replace, l10n);
+  }
+
+  /// 節點子項：容器展開時於新行靠前端展開（而非就地縮排），純量回傳 null。
+  Widget? _nodeChildren(
+    dynamic value,
+    String path,
+    JsonEditorLocalizations l10n,
+  ) {
+    if (value is Map) {
+      if (!_expanded.contains(value)) return null;
+      return _mapChildren(value, path, l10n);
+    }
+    if (value is List) {
+      if (!_expanded.contains(value)) return null;
+      return _listChildren(value, path, l10n);
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------------------
   // 物件節點
   // ---------------------------------------------------------------------------
@@ -88,41 +129,62 @@ class _JsonTreeEditorState extends State<JsonTreeEditor> {
     ValueChanged<dynamic> replace,
     JsonEditorLocalizations l10n,
   ) {
-    final expanded = _expanded.contains(map);
-    final entries = map.entries.toList();
     return Padding(
       padding: const EdgeInsets.only(left: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              _expandToggle(expanded, () {
-                setState(() {
-                  expanded ? _expanded.remove(map) : _expanded.add(map);
-                });
-              }),
-              const Text('{ ', style: TextStyle(fontWeight: FontWeight.w600)),
-              Text('${map.length}', style: _countStyle),
-              const Text(' }', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(width: 6),
-              _typeMenu(map, replace, l10n),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: () {
-                  map['key${map.length + 1}'] = null;
-                  _notify();
-                },
-                icon: const Icon(Icons.add, size: 16),
-                label: Text(l10n.addKey, style: const TextStyle(fontSize: 12)),
-              ),
-            ],
-          ),
-          if (expanded)
-            for (final e in entries)
-              _mapEntryRow(map, e, path, l10n),
+          _mapHeader(map, replace, l10n),
+          if (_expanded.contains(map)) _withGuide(_mapChildren(map, path, l10n)),
         ],
       ),
+    );
+  }
+
+  /// 物件標題列：展開切換 + 括號 + 計數 + 型別選單 + 新增鍵。
+  Widget _mapHeader(
+    Map map,
+    ValueChanged<dynamic> replace,
+    JsonEditorLocalizations l10n,
+  ) {
+    final expanded = _expanded.contains(map);
+    return Row(
+      children: [
+        _expandToggle(expanded, () {
+          setState(() {
+            expanded ? _expanded.remove(map) : _expanded.add(map);
+          });
+        }),
+        const Text('{ ', style: TextStyle(fontWeight: FontWeight.w600)),
+        Text('${map.length}', style: _countStyle),
+        const Text(' }', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(width: 6),
+        _typeMenu(map, replace, l10n),
+        const Spacer(),
+        TextButton.icon(
+          onPressed: () {
+            map['key${map.length + 1}'] = null;
+            _notify();
+          },
+          icon: const Icon(Icons.add, size: 16),
+          label: Text(l10n.addKey, style: const TextStyle(fontSize: 12)),
+        ),
+      ],
+    );
+  }
+
+  /// 物件的子項（鍵值列）。
+  Widget _mapChildren(
+    Map map,
+    String path,
+    JsonEditorLocalizations l10n,
+  ) {
+    final entries = map.entries.toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final e in entries) _mapEntryRow(map, e, path, l10n),
+      ],
     );
   }
 
@@ -133,49 +195,59 @@ class _JsonTreeEditorState extends State<JsonTreeEditor> {
     JsonEditorLocalizations l10n,
   ) {
     final childPath = '$path/${e.key}';
+    final value = e.value;
+    // 容器值：標題列就地顯示於鍵旁，子項改於下方新行靠前端展開。
+    final children = _nodeChildren(value, childPath, l10n);
     return Padding(
       key: ValueKey('row-$childPath'),
       padding: const EdgeInsets.only(left: 12),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 鍵名（提交後生效）
-          Expanded(
-            flex: 2,
-            child: _EditableTextField(
-              key: ValueKey('key-$childPath'),
-              initial: '${e.key}',
-              decoration: _keyDecoration(l10n.keyLabel),
-              onSubmitted: (t) {
-                final k = t.trim();
-                if (k.isEmpty || k == '${e.key}') return;
-                final v = map.remove(e.key);
-                map[k] = v;
-                _notify();
-              },
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 鍵名（提交後生效）
+              Expanded(
+                flex: 2,
+                child: _EditableTextField(
+                  key: ValueKey('key-$childPath'),
+                  initial: '${e.key}',
+                  decoration: _keyDecoration(l10n.keyLabel),
+                  onSubmitted: (t) {
+                    final k = t.trim();
+                    if (k.isEmpty || k == '${e.key}') return;
+                    final v = map.remove(e.key);
+                    map[k] = v;
+                    _notify();
+                  },
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Text(':', style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
+              // 值（純量）或容器標題列
+              Expanded(
+                flex: 3,
+                child: _nodeHeader(value, childPath, (v) {
+                  map[e.key] = v;
+                  _notify();
+                }, l10n),
+              ),
+              IconButton(
+                onPressed: () {
+                  map.remove(e.key);
+                  _notify();
+                },
+                tooltip: l10n.delete,
+                icon: const Icon(Icons.delete_outline,
+                    size: 18, color: Color(0xFFD32F2F)),
+              ),
+            ],
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Text(':', style: TextStyle(fontWeight: FontWeight.w600)),
-          ),
-          // 值
-          Expanded(
-            flex: 3,
-            child: _node(e.value, childPath, (v) {
-              map[e.key] = v;
-              _notify();
-            }, l10n),
-          ),
-          IconButton(
-            onPressed: () {
-              map.remove(e.key);
-              _notify();
-            },
-            tooltip: l10n.delete,
-            icon: const Icon(Icons.delete_outline,
-                size: 18, color: Color(0xFFD32F2F)),
-          ),
+          // 容器值的子項：於新行靠前端展開，左緣加引導豎線標示歸屬。
+          if (children != null) _withGuide(children),
         ],
       ),
     );
@@ -190,66 +262,107 @@ class _JsonTreeEditorState extends State<JsonTreeEditor> {
     ValueChanged<dynamic> replace,
     JsonEditorLocalizations l10n,
   ) {
-    final expanded = _expanded.contains(list);
     return Padding(
       padding: const EdgeInsets.only(left: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _listHeader(list, replace, l10n),
+          if (_expanded.contains(list)) _withGuide(_listChildren(list, path, l10n)),
+        ],
+      ),
+    );
+  }
+
+  /// 陣列標題列：展開切換 + 括號 + 計數 + 型別選單 + 新增項目。
+  Widget _listHeader(
+    List list,
+    ValueChanged<dynamic> replace,
+    JsonEditorLocalizations l10n,
+  ) {
+    final expanded = _expanded.contains(list);
+    return Row(
+      children: [
+        _expandToggle(expanded, () {
+          setState(() {
+            expanded ? _expanded.remove(list) : _expanded.add(list);
+          });
+        }),
+        const Text('[ ', style: TextStyle(fontWeight: FontWeight.w600)),
+        Text('${list.length}', style: _countStyle),
+        const Text(' ]', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(width: 6),
+        _typeMenu(list, replace, l10n),
+        const Spacer(),
+        TextButton.icon(
+          onPressed: () {
+            list.add(null);
+            _notify();
+          },
+          icon: const Icon(Icons.add, size: 16),
+          label: Text(l10n.addItem, style: const TextStyle(fontSize: 12)),
+        ),
+      ],
+    );
+  }
+
+  /// 陣列的子項（逐項列）。
+  Widget _listChildren(
+    List list,
+    String path,
+    JsonEditorLocalizations l10n,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (int i = 0; i < list.length; i++)
+          _listItemRow(list, i, path, l10n),
+      ],
+    );
+  }
+
+  Widget _listItemRow(
+    List list,
+    int i,
+    String path,
+    JsonEditorLocalizations l10n,
+  ) {
+    final value = list[i];
+    // 容器值：標題列就地顯示於索引旁，子項改於下方新行靠前端展開。
+    final children = _nodeChildren(value, '$path/$i', l10n);
+    return Padding(
+      key: ValueKey('$path/$i'),
+      padding: const EdgeInsets.only(left: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _expandToggle(expanded, () {
-                setState(() {
-                  expanded ? _expanded.remove(list) : _expanded.add(list);
-                });
-              }),
-              const Text('[ ', style: TextStyle(fontWeight: FontWeight.w600)),
-              Text('${list.length}', style: _countStyle),
-              const Text(' ]', style: TextStyle(fontWeight: FontWeight.w600)),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text('$i', style: _countStyle),
+              ),
               const SizedBox(width: 6),
-              _typeMenu(list, replace, l10n),
-              const Spacer(),
-              TextButton.icon(
+              Expanded(
+                child: _nodeHeader(value, '$path/$i', (v) {
+                  list[i] = v;
+                  _notify();
+                }, l10n),
+              ),
+              IconButton(
                 onPressed: () {
-                  list.add(null);
+                  list.removeAt(i);
                   _notify();
                 },
-                icon: const Icon(Icons.add, size: 16),
-                label: Text(l10n.addItem, style: const TextStyle(fontSize: 12)),
+                tooltip: l10n.delete,
+                icon: const Icon(Icons.delete_outline,
+                    size: 18, color: Color(0xFFD32F2F)),
               ),
             ],
           ),
-          if (expanded)
-            for (int i = 0; i < list.length; i++)
-              Padding(
-                key: ValueKey('$path/$i'),
-                padding: const EdgeInsets.only(left: 12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text('$i', style: _countStyle),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: _node(list[i], '$path/$i', (v) {
-                        list[i] = v;
-                        _notify();
-                      }, l10n),
-                    ),
-                    IconButton(
-                      onPressed: () {
-                        list.removeAt(i);
-                        _notify();
-                      },
-                      tooltip: l10n.delete,
-                      icon: const Icon(Icons.delete_outline,
-                          size: 18, color: Color(0xFFD32F2F)),
-                    ),
-                  ],
-                ),
-              ),
+          // 容器值的子項：於新行靠前端展開，左緣加引導豎線標示歸屬。
+          if (children != null) _withGuide(children),
         ],
       ),
     );
@@ -314,6 +427,19 @@ class _JsonTreeEditorState extends State<JsonTreeEditor> {
   // ---------------------------------------------------------------------------
   // 輔助元件
   // ---------------------------------------------------------------------------
+  /// 於子項區塊左緣加上 1px 引導豎線，讓巢狀層級在「靠前端展開」的排版下
+  /// 仍能清楚標示歸屬；層層包覆後自然形成級聯的縮排引導線。
+  Widget _withGuide(Widget child) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(color: _guideColor(context), width: 1),
+        ),
+      ),
+      child: child,
+    );
+  }
+
   Widget _expandToggle(bool expanded, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,

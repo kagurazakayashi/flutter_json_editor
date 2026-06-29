@@ -22,6 +22,27 @@ Object? tryParseJson(String text) {
   }
 }
 
+/// 計算 JSON 值的最大巢狀深度（純量與空容器視為 1）。
+int _maxJsonDepth(dynamic value) {
+  if (value is Map) {
+    var deepest = 0;
+    for (final child in value.values) {
+      final d = _maxJsonDepth(child);
+      if (d > deepest) deepest = d;
+    }
+    return deepest + 1;
+  }
+  if (value is List) {
+    var deepest = 0;
+    for (final child in value) {
+      final d = _maxJsonDepth(child);
+      if (d > deepest) deepest = d;
+    }
+    return deepest + 1;
+  }
+  return 1;
+}
+
 /// 便捷函式：開啟 JSON 編輯器對話框，確定時回傳壓縮後的 JSON 字串（取消回傳 null）。
 Future<String?> showJsonEditor(
   BuildContext context, {
@@ -69,6 +90,10 @@ class _JsonEditorState extends State<JsonEditor> {
   late final JsonHighlightingController _textCtrl;
   dynamic _treeValue;
 
+  /// 樹形模式的縱向／橫向捲動控制器（供雙向捲軸使用）。
+  final ScrollController _treeVScroll = ScrollController();
+  final ScrollController _treeHScroll = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -84,6 +109,8 @@ class _JsonEditorState extends State<JsonEditor> {
   @override
   void dispose() {
     _textCtrl.dispose();
+    _treeVScroll.dispose();
+    _treeHScroll.dispose();
     super.dispose();
   }
 
@@ -253,11 +280,35 @@ class _JsonEditorState extends State<JsonEditor> {
   }
 
   Widget _buildTreeMode(JsonEditorLocalizations l10n) {
-    return SingleChildScrollView(
-      child: JsonTreeEditor(
-        value: _treeValue ?? {},
-        onChanged: (v) => setState(() => _treeValue = v),
-        localizations: widget.localizations,
+    // 子項改於新行靠前端展開，逐層縮排約 12px；這裡以每層 12px 預留，
+    // 確保容器標題列的型別選單／新增鍵不會因可用寬度過小而橫向溢出。
+    // 至少維持對話框寬度 560，淺層巢狀不產生多餘的橫向捲動。
+    final depth = _maxJsonDepth(_treeValue ?? {});
+    final minWidth = 500.0 + (depth - 1) * 12.0;
+    final contentWidth = minWidth < 560.0 ? 560.0 : minWidth;
+    return Scrollbar(
+      controller: _treeVScroll,
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        controller: _treeVScroll,
+        scrollDirection: Axis.vertical,
+        child: Scrollbar(
+          controller: _treeHScroll,
+          thumbVisibility: true,
+          scrollbarOrientation: ScrollbarOrientation.bottom,
+          child: SingleChildScrollView(
+            controller: _treeHScroll,
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: contentWidth,
+              child: JsonTreeEditor(
+                value: _treeValue ?? {},
+                onChanged: (v) => setState(() => _treeValue = v),
+                localizations: widget.localizations,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
