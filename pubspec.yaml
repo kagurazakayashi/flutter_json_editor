@@ -2,7 +2,7 @@ name: flutter_json_editor
 description: >-
   A reusable Flutter package providing a JSON editor with a visual tree view and
   a highlighted text view, plus format / minify helpers and built-in localizations.
-version: 1.0.0
+version: 1.1.0
 
 environment:
   sdk: ^3.0.0

@@ -11,6 +11,9 @@ format / minify helpers and built-in localizations.
 - Auto-format on load, plus a manual "Format" button
 - Confirm returns the **minified** (compressed) JSON
 - `formatJson` / `minifyJson` / `tryParseJson` helpers
+- `JsonAdvancedEditor`: a collapsible raw-JSON area for host apps that need an
+  "advanced mode" — collapsed by default, host-supplied validation, no business
+  field names, so it can be reused in any project
 - Built-in English / Simplified Chinese / Traditional Chinese localizations
 
 ## Requirements
@@ -44,6 +47,15 @@ tryParseJson('{');       // null (invalid)
 
 // Highlighting controller (for a standalone TextField)
 final controller = JsonHighlightingController();
+
+// Collapsible advanced-mode block: keep the structured form as the default and
+// let power users edit the raw JSON only when they expand it.
+JsonAdvancedEditor(
+  title: 'Advanced mode',
+  value: currentJson,
+  validator: (raw) => raw.trim().isEmpty ? 'Content is required' : null,
+  onApply: (raw) => setState(() => currentJson = raw),
+);
 ```
 
 ## Localization
